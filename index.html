@@ -8,17 +8,15 @@
 <style>
   html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
     font-family: -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif;
-    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    touch-action: none; overscroll-behavior: none; position: fixed; inset: 0; width: 100%; }
   video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
 
-  /* artı işareti: ekranın (kamera görüntüsünün) tam ortası */
-  .cross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
-  .cross::before, .cross::after { content: ""; position: absolute; background: #ff3b30;
-    box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
-  .cross::before { width: 34vmin; height: 2px; left: -17vmin; top: -1px; }
-  .cross::after  { width: 2px; height: 34vmin; left: -1px; top: -17vmin; }
-  .ring { position: fixed; left: 50%; top: 50%; width: 9vmin; height: 9vmin; margin: -4.5vmin 0 0 -4.5vmin;
-    border: 2px solid #ff3b30; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.55); pointer-events: none; }
+  /* artı işareti: tek SVG, ekranın tam ortasında */
+  #cross { position: fixed; left: 50%; top: 50%; width: 36vmin; height: 36vmin;
+    transform: translate(-50%, -50%); pointer-events: none; overflow: visible; }
+  #cross .o { stroke: rgba(0,0,0,.6); stroke-width: 4; fill: none; }
+  #cross .i { stroke: #ff3b30; stroke-width: 2; fill: none; }
 
   .panel { position: fixed; left: 0; right: 0; background: rgba(0,0,0,.62); text-align: center; padding: 6px 8px; }
   #pX { top: 0; padding-top: calc(6px + env(safe-area-inset-top)); }
@@ -30,10 +28,42 @@
 
   .bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center;
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
-  button { font: inherit; font-size: 17px; font-weight: 600; color: #fff; background: #2c2c2e;
+  button { touch-action: manipulation; font: inherit; font-size: 17px; font-weight: 600; color: #fff; background: #2c2c2e;
     border: 1px solid #636366; border-radius: 10px; padding: 11px 16px; }
   button:active { background: #48484a; }
   #zeroState { align-self: center; font-size: 13px; opacity: .8; }
+
+  .bar { flex-wrap: wrap; }
+  #zeroState { width: 100%; text-align: center; font-size: 12px; }
+  #pY { padding-bottom: calc(116px + env(safe-area-inset-bottom)) !important; }
+  .bar { display: grid !important; grid-template-columns: 1fr 1fr; }
+  .bar button { font-size: 15px; padding: 10px 6px; }
+  #rot { font-size: 4.2vw; font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+  #rot.warn { color: #ffd60a; }
+  #cross.on .i { stroke: #34c759; } #cross.on .i circle:last-child { fill: #34c759; }
+  button.act { background: #0a84ff; border-color: #0a84ff; }
+  #setup { position: fixed; inset: 0; z-index: 4; background: #000; display: none; overflow-y: auto;
+    touch-action: pan-y; -webkit-overflow-scrolling: touch; box-sizing: border-box;
+    padding: calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom)); }
+  #setup h2 { font-size: 22px; margin: 0 0 6px; }
+  #setup h3 { font-size: 17px; margin: 14px 0 6px; }
+  #setup .note { font-size: 14px; line-height: 1.4; opacity: .85; margin: 0 0 4px; }
+  .xyz { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .cell { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .cell span { font-size: 13px; opacity: .8; }
+  .cell div { display: flex; gap: 4px; }
+  .cell input { flex: 1; min-width: 0; }
+  .pm { padding: 8px 0; width: 38px; flex: none; font-size: 18px; }
+  #setup input, #setup select { font: inherit; font-size: 18px; color: #fff; background: #1c1c1e;
+    border: 1px solid #636366; border-radius: 8px; padding: 9px 8px; box-sizing: border-box;
+    -webkit-user-select: text; user-select: text; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 16px; }
+  .line select { flex: 1; max-width: 62%; } .line input { width: 90px; }
+  #res { margin-top: 14px; font-size: 17px; line-height: 1.5; white-space: pre-line; min-height: 4.5em; }
+  #res.err { color: #ffd60a; }
+  .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  #apply { background: #0a84ff; border-color: #0a84ff; flex: 1 1 100%; font-size: 19px; padding: 14px; }
+  .acts button { flex: 1; }
 
   #start { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; z-index: 5; }
@@ -42,12 +72,15 @@
   #go { font-size: 22px; padding: 16px 40px; background: #0a84ff; border-color: #0a84ff; }
   #msg { color: #ffd60a; font-size: 15px; line-height: 1.4; max-width: 30em; white-space: pre-line; }
   #warn { position: fixed; left: 8px; right: 8px; top: 50%; margin-top: 22vmin; text-align: center;
-    color: #ffd60a; font-size: 14px; text-shadow: 0 0 3px #000; pointer-events: none; white-space: pre-line; }
+    color: #ffd60a; font-size: 14px; overflow-wrap: anywhere; text-shadow: 0 0 3px #000; pointer-events: none; white-space: pre-line; }
 </style>
 </head>
 <body>
 <video id="v" playsinline muted autoplay></video>
-<div class="cross"></div><div class="ring"></div>
+<svg id="cross" viewBox="-100 -100 200 200" aria-hidden="true">
+  <g class="o" vector-effect="non-scaling-stroke"><path d="M-100 0H-8M8 0H100M0 -100V-8M0 8V100" vector-effect="non-scaling-stroke"/><circle r="26" vector-effect="non-scaling-stroke"/></g>
+  <g class="i"><path d="M-100 0H-8M8 0H100M0 -100V-8M0 8V100" vector-effect="non-scaling-stroke"/><circle r="26" vector-effect="non-scaling-stroke"/><circle r="1.5" fill="#ff3b30" stroke="none"/></g>
+</svg>
 
 <div class="panel" id="pX">
   <div class="lbl">SAĞ – SOL EĞİM</div>
@@ -55,6 +88,7 @@
   <div class="hint" id="xh"></div>
 </div>
 <div class="panel" id="pY">
+  <div id="rot"></div>
   <div class="lbl">ÜST – ALT EĞİM</div>
   <div class="val" id="y">–</div>
   <div class="hint" id="yh"></div>
@@ -62,9 +96,42 @@
 <div id="warn"></div>
 
 <div class="bar">
-  <button id="zero">Sıfırla</button>
-  <button id="unzero">Sıfırı kaldır</button>
-  <span id="zeroState">Sıfır: düz zemin</span>
+  <button id="zero">Eğimi sıfırla</button>
+  <button id="unzero">Eğim sıfırını kaldır</button>
+  <button id="rzero">Rotasyonu sıfırla</button>
+  <button id="tbtn">Hedef</button>
+</div>
+
+<div id="setup">
+  <h2>Hedef açı</h2>
+  <p class="note">Koordinatlar mm. İşaretler: x sola doğru +, y arkaya doğru +, z başa doğru + (DICOM hasta koordinatı). İş istasyonu R, A ya da I harfiyle gösteriyorsa o değeri eksi gir.</p>
+  <h3>1. Hedef</h3>
+  <div class="xyz">
+    <label class="cell"><span>x</span><div><button class="pm" data-f="tx">±</button><input id="tx" inputmode="decimal" autocomplete="off"></div></label>
+    <label class="cell"><span>y</span><div><button class="pm" data-f="ty">±</button><input id="ty" inputmode="decimal" autocomplete="off"></div></label>
+    <label class="cell"><span>z</span><div><button class="pm" data-f="tz">±</button><input id="tz" inputmode="decimal" autocomplete="off"></div></label>
+  </div>
+  <h3>2. Cilt giriş noktası</h3>
+  <div class="xyz">
+    <label class="cell"><span>x</span><div><button class="pm" data-f="ex">±</button><input id="ex" inputmode="decimal" autocomplete="off"></div></label>
+    <label class="cell"><span>y</span><div><button class="pm" data-f="ey">±</button><input id="ey" inputmode="decimal" autocomplete="off"></div></label>
+    <label class="cell"><span>z</span><div><button class="pm" data-f="ez">±</button><input id="ez" inputmode="decimal" autocomplete="off"></div></label>
+  </div>
+  <div class="line"><span>Hasta pozisyonu</span>
+    <select id="pos">
+      <option value="supine">Sırtüstü</option>
+      <option value="prone">Yüzüstü</option>
+      <option value="ldec">Sol yanı altta</option>
+      <option value="rdec">Sağ yanı altta</option>
+    </select></div>
+  <div class="line"><span>Tolerans (°)</span><input id="tol" inputmode="decimal" value="1"></div>
+  <p class="note" style="margin-top:12px">Rotasyon sıfırlandıysa hedefler telefonun dönüşüne göre kendiliğinden düzeltilir. Sıfırlanmadıysa üst kenar hastanın başına baksın ve gantri lazer çizgisi üst kenara paralel düşsün. Gantri eğimi 0 ve masa yatay varsayılır.</p>
+  <div id="res"></div>
+  <div class="acts">
+    <button id="apply">Hesapla ve uygula</button>
+    <button id="clr">Hedefi kaldır</button>
+    <button id="cls">Kapat</button>
+  </div>
 </div>
 
 <div id="start">
@@ -81,6 +148,10 @@
   var sx = null, sy = null;      // süzülmüş açılar (derece)
   var ox = 0, oy = 0;            // sıfırlama ofsetleri
   var lastEvent = 0;
+  var Cw = null, zeroT = 0;      // rotasyon referansı: masanın uzun ekseni (dünya çatısında), sıfırlama anı
+  var Ylast = null;              // telefonun uzun ekseni (dünya çatısında), son ölçüm
+  var sr = null, stx = null, sty = null;   // süzülmüş rotasyon ve rotasyona göre düzeltilmiş hedefler
+  var hasAlpha = false;
   var ALPHA = 0.15;              // süzme katsayısı (küçük = daha sakin)
   var OK = 0.5;                  // bu değerin altında rakam yeşil olur (derece)
 
@@ -94,6 +165,32 @@
     return { x: Math.asin(s) / D, y: beta };
   }
 
+  // İki noktadan hedef açılar. Koordinatlar DICOM hasta sistemi (x sol+, y arka+, z baş+).
+  // Telefon: iğne ekrana dik, kısa eksen aksiyel düzlemde, üst kenar başa doğru.
+  // Dönen x, y: uygulamanın gösterdiği işaretle (x>0 sağ kenar aşağıda, y>0 üst kenar yukarıda).
+  var UPV = { supine: [0, -1, 0], prone: [0, 1, 0], ldec: [-1, 0, 0], rdec: [1, 0, 0] };
+  function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+  function crs(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+  function plan(T, E, pos) {
+    var v = [T[0] - E[0], T[1] - E[1], T[2] - E[2]];
+    var L = Math.sqrt(dot(v, v));
+    if (!(L > 0.5)) return { err: "İki nokta aynı ya da çok yakın." };
+    var u = UPV[pos];
+    var Z = [-v[0] / L, -v[1] / L, -v[2] / L];          // ekran normali = iğnenin tersi
+    var cz = dot(Z, u);
+    if (cz <= 0) return { err: "Giriş noktası hedefin altında kalıyor. Noktaların sırasını, işaretleri ve hasta pozisyonunu kontrol et." };
+    var X = crs([0, 0, 1], Z);
+    var xl = Math.sqrt(dot(X, X));
+    if (xl < 1e-6) return { err: "Trase masaya paralel; bu düzenle ölçülemez." };
+    X = [X[0] / xl, X[1] / xl, X[2] / xl];
+    var Y = crs(Z, X);
+    var d = [v[0] / L, v[1] / L, v[2] / L], Rt = crs([0, 0, 1], u);
+    return { dT: [dot(d, Rt), d[2], dot(d, u)],
+             x: -Math.asin(dot(X, u)) / D, y: Math.asin(dot(Y, u)) / D, L: L,
+             tilt: Math.acos(Math.min(1, cz)) / D };
+  }
+  var tgt = null;                // { x, y, tol, L, dT }
+
   function fmt(a) {
     var r = Math.round(a * 10) / 10;
     if (r === 0) r = 0;          // -0 gösterme
@@ -106,6 +203,45 @@
     var t = tilt(e.beta, e.gamma);
     if (sx === null) { sx = t.x; sy = t.y; }
     else { sx += ALPHA * (t.x - sx); sy += ALPHA * (t.y - sy); }
+
+    hasAlpha = (e.alpha !== null && e.alpha !== undefined);
+    if (!hasAlpha) { Ylast = null; return; }
+    var m = axes(e.alpha, e.beta, e.gamma);
+    Ylast = m.Y;
+    if (!Cw) return;
+    // rotasyon: telefonun uzun ekseninin yatay izdüşümü ile masa ekseni arasındaki açı
+    var r = Math.atan2(Cw[0] * m.Y[1] - Cw[1] * m.Y[0], Cw[0] * m.Y[0] + Cw[1] * m.Y[1]) / D;
+    if (sr === null) sr = r;
+    else { var dr = r - sr; if (dr > 180) dr -= 360; if (dr < -180) dr += 360; sr += ALPHA * dr;
+           if (sr > 180) sr -= 360; if (sr < -180) sr += 360; }
+    if (tgt) {
+      var g = dynTarget(m, tgt.dT);
+      if (stx === null) { stx = g.x; sty = g.y; }
+      else { stx += ALPHA * (g.x - stx); sty += ALPHA * (g.y - sty); }
+    }
+  }
+
+  // Cihaz eksenleri dünya çatısında (z yukarı). R = Rz(alpha) Rx(beta) Ry(gamma)
+  function axes(al, be, ga) {
+    var cA = Math.cos(al * D), sA = Math.sin(al * D), cB = Math.cos(be * D), sB = Math.sin(be * D),
+        cG = Math.cos(ga * D), sG = Math.sin(ga * D);
+    return { X: [cA * cG - sA * sB * sG, cG * sA + cA * sB * sG, -cB * sG],
+             Y: [-cB * sA, cA * cB, sB],
+             Z: [cG * sA * sB + cA * sG, sA * sG - cA * cG * sB, cB * cG] };
+  }
+  // Planlanan iğne yönü (masa çatısında dT) için, telefonun şu anki dönüşüne göre hedef eğimler
+  function dynTarget(m, dT) {
+    var Rw = crs(Cw, [0, 0, 1]);
+    var dw = [dT[0] * Rw[0] + dT[1] * Cw[0], dT[0] * Rw[1] + dT[1] * Cw[1], dT[2]];
+    var Zt = [-dw[0], -dw[1], -dw[2]];
+    var k = dot(m.X, Zt);
+    var Xt = [m.X[0] - k * Zt[0], m.X[1] - k * Zt[1], m.X[2] - k * Zt[2]];
+    var n = Math.sqrt(dot(Xt, Xt));
+    if (n < 1e-6) return { x: 0, y: 0 };
+    Xt = [Xt[0] / n, Xt[1] / n, Xt[2] / n];
+    var Yt = crs(Zt, Xt);
+    return { x: -Math.asin(Math.max(-1, Math.min(1, Xt[2]))) / D,
+             y: Math.asin(Math.max(-1, Math.min(1, Yt[2]))) / D };
   }
 
   function draw() {
@@ -113,11 +249,30 @@
       var x = sx - ox, y = sy - oy;
       $("x").textContent = fmt(x);
       $("y").textContent = fmt(y);
-      $("xh").textContent = Math.abs(x) < 0.05 ? "" : (x > 0 ? "sağ kenar aşağıda" : "sol kenar aşağıda");
-      $("yh").textContent = Math.abs(y) < 0.05 ? "" : (y > 0 ? "üst kenar yukarıda" : "üst kenar aşağıda");
-      $("pX").className = "panel" + (Math.abs(x) < OK ? " ok" : "");
-      $("pY").className = "panel" + (Math.abs(y) < OK ? " ok" : "");
-      var w = "";
+      var okx, oky;
+      if (tgt) {
+        var dyn = (Cw && stx !== null);
+        var gx = dyn ? stx : tgt.x, gy = dyn ? sty : tgt.y;
+        var ex = x - gx, ey = y - gy;
+        okx = Math.abs(ex) <= tgt.tol; oky = Math.abs(ey) <= tgt.tol;
+        $("xh").textContent = "hedef " + fmt(gx) + "  ·  fark " + fmt(ex);
+        $("yh").textContent = "hedef " + fmt(gy) + "  ·  fark " + fmt(ey);
+      } else {
+        okx = Math.abs(x) < OK; oky = Math.abs(y) < OK;
+        $("xh").textContent = Math.abs(x) < 0.05 ? "" : (x > 0 ? "sağ kenar aşağıda" : "sol kenar aşağıda");
+        $("yh").textContent = Math.abs(y) < 0.05 ? "" : (y > 0 ? "üst kenar yukarıda" : "üst kenar aşağıda");
+      }
+      $("pX").className = "panel" + (okx ? " ok" : "");
+      $("pY").className = "panel" + (oky ? " ok" : "");
+      $("cross").setAttribute("class", tgt && okx && oky ? "on" : "");
+      var rt = "", rw = false;
+      if (Cw && sr !== null) {
+        var s = Math.floor((Date.now() - zeroT) / 1000);
+        rt = "ROTASYON " + fmt(sr) + "  ·  " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2) + " önce sıfırlandı";
+      } else if (tgt) { rt = "Rotasyon sıfırlanmadı: üst kenarı lazere paralel tut"; rw = true; }
+      $("rot").textContent = rt; $("rot").className = rw ? "warn" : "";
+      var w = flash && Date.now() < flashUntil ? flash : "";
+      if (w) { $("warn").textContent = w; requestAnimationFrame(draw); return; }
       if (Math.abs(sy) > 60 || Math.abs(sx) > 60) w = "Telefon çok dik: değerler güvenilir değil";
       if (Date.now() - lastEvent > 1500) w = "Sensör verisi gelmiyor";
       $("warn").textContent = w;
@@ -125,15 +280,76 @@
     requestAnimationFrame(draw);
   }
 
+  var flash = "", flashUntil = 0;
+  function say(t) { flash = t; flashUntil = Date.now() + 3500; }
+
   $("zero").onclick = function () {
     if (sx === null) return;
     ox = sx; oy = sy;
-    $("zeroState").textContent = "Sıfır: elle ayarlandı";
+    $("zero").className = "act";
   };
   $("unzero").onclick = function () {
     ox = 0; oy = 0;
-    $("zeroState").textContent = "Sıfır: düz zemin";
+    $("zero").className = "";
   };
+  // Rotasyon sıfırı: telefon masada düz, uzun kenarı masa kenarına dayalı, üst kenar hastanın başına doğru.
+  $("rzero").onclick = function () {
+    if (!hasAlpha || !Ylast) return say("Bu cihaz rotasyon verisi vermiyor.");
+    if (sx === null || Math.abs(sx) > 10 || Math.abs(sy) > 10) return say("Rotasyonu sıfırlamak için telefonu masaya düz koy.");
+    var n = Math.sqrt(Ylast[0] * Ylast[0] + Ylast[1] * Ylast[1]);
+    Cw = [Ylast[0] / n, Ylast[1] / n, 0];
+    zeroT = Date.now(); sr = 0; stx = sty = null;
+    $("rzero").className = "act";
+  };
+
+  // ---- hedef kurulumu
+  var FIELDS = ["tx", "ty", "tz", "ex", "ey", "ez"];
+  function num(id) { var s = $(id).value.replace(",", ".").trim(); return s === "" ? NaN : Number(s); }
+  function save() {
+    try {
+      var o = { pos: $("pos").value, tol: $("tol").value };
+      FIELDS.forEach(function (f) { o[f] = $(f).value; });
+      localStorage.setItem("egimHedef", JSON.stringify(o));
+    } catch (e) {}
+  }
+  function load() {
+    try {
+      var o = JSON.parse(localStorage.getItem("egimHedef") || "null");
+      if (!o) return;
+      FIELDS.forEach(function (f) { if (o[f] != null) $(f).value = o[f]; });
+      if (o.pos) $("pos").value = o.pos;
+      if (o.tol) $("tol").value = o.tol;
+    } catch (e) {}
+  }
+  function showRes(t, err) { $("res").textContent = t; $("res").className = err ? "err" : ""; }
+  var pms = document.querySelectorAll(".pm");
+  for (var i = 0; i < pms.length; i++) pms[i].onclick = function (e) {
+    e.preventDefault();
+    var el = $(this.getAttribute("data-f")), s = el.value.trim();
+    el.value = s.charAt(0) === "-" ? s.slice(1) : "-" + s;
+  };
+  $("tbtn").onclick = function () { $("setup").style.display = "block"; };
+  $("cls").onclick = function () { $("setup").style.display = "none"; };
+  $("clr").onclick = function () {
+    tgt = null; $("tbtn").className = ""; showRes("Hedef kaldırıldı.", false);
+  };
+  $("apply").onclick = function () {
+    var a = FIELDS.map(num);
+    if (a.some(function (n) { return !isFinite(n); })) return showRes("Altı koordinatın hepsini sayı olarak gir.", true);
+    var tol = num("tol");
+    if (!(tol > 0)) tol = 1;
+    var r = plan([a[0], a[1], a[2]], [a[3], a[4], a[5]], $("pos").value);
+    if (r.err) return showRes(r.err, true);
+    save();
+    tgt = { x: r.x, y: r.y, tol: tol, L: r.L, dT: r.dT }; stx = sty = null;
+    $("tbtn").className = "act";
+    var t = "Sağ–sol hedef: " + fmt(r.x) + (Math.abs(r.x) < 0.05 ? "" : (r.x > 0 ? " (sağ kenar aşağıda)" : " (sol kenar aşağıda)")) +
+            "\nÜst–alt hedef: " + fmt(r.y) + (Math.abs(r.y) < 0.05 ? "" : (r.y > 0 ? " (üst kenar yukarıda)" : " (üst kenar aşağıda)")) +
+            "\nGiriş–hedef mesafesi: " + r.L.toFixed(1) + " mm";
+    if (r.tilt > 60) { t += "\nUyarı: trase düşeyden " + r.tilt.toFixed(0) + "° sapıyor; bu kadar yatık açıda ölçüm güvenilir değil."; }
+    showRes(t, r.tilt > 60);
+  };
+  load();
 
   var lock = null;
   function keepAwake() {
@@ -186,8 +402,20 @@
     });
   };
 
+  // yakınlaştırmayı (iki parmak, çift dokunma) engelle: artı ve rakamlar kaymasın
+  ["gesturestart", "gesturechange", "gestureend"].forEach(function (n) {
+    document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener("touchmove", function (e) { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+  var lastTap = 0;
+  document.addEventListener("touchend", function (e) {
+    var n = Date.now();
+    if (n - lastTap < 350 && !/^(BUTTON|INPUT|SELECT|OPTION)$/.test(e.target.tagName)) e.preventDefault();
+    lastTap = n;
+  }, { passive: false });
+
   // test için dışa aç
-  window.__tilt = tilt; window.__fmt = fmt;
+  window.__tilt = tilt; window.__fmt = fmt; window.__plan = plan; window.__ori = onOri; window.__st = function () { return { sx: sx, sy: sy, sr: sr, stx: stx, sty: sty, Cw: Cw, tgt: tgt }; };
 })();
 </script>
 </body>
