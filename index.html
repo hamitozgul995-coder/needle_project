@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Eğim + Kamera</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
+    font-family: -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+
+  /* artı işareti: ekranın (kamera görüntüsünün) tam ortası */
+  .cross { position: fixed; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+  .cross::before, .cross::after { content: ""; position: absolute; background: #ff3b30;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.55); }
+  .cross::before { width: 34vmin; height: 2px; left: -17vmin; top: -1px; }
+  .cross::after  { width: 2px; height: 34vmin; left: -1px; top: -17vmin; }
+  .ring { position: fixed; left: 50%; top: 50%; width: 9vmin; height: 9vmin; margin: -4.5vmin 0 0 -4.5vmin;
+    border: 2px solid #ff3b30; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.55); pointer-events: none; }
+
+  .panel { position: fixed; left: 0; right: 0; background: rgba(0,0,0,.62); text-align: center; padding: 6px 8px; }
+  #pX { top: 0; padding-top: calc(6px + env(safe-area-inset-top)); }
+  #pY { bottom: 0; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .lbl { font-size: 4.2vw; letter-spacing: .04em; opacity: .85; }
+  .val { font-size: 25vw; line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .hint { font-size: 4.2vw; min-height: 1.3em; opacity: .9; }
+  .ok .val { color: #34c759; }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center;
+    padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
+  button { font: inherit; font-size: 17px; font-weight: 600; color: #fff; background: #2c2c2e;
+    border: 1px solid #636366; border-radius: 10px; padding: 11px 16px; }
+  button:active { background: #48484a; }
+  #zeroState { align-self: center; font-size: 13px; opacity: .8; }
+
+  #start { position: fixed; inset: 0; background: #000; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 18px; padding: 24px; text-align: center; z-index: 5; }
+  #start h1 { font-size: 26px; margin: 0; }
+  #start p { font-size: 16px; line-height: 1.4; max-width: 30em; margin: 0; opacity: .9; }
+  #go { font-size: 22px; padding: 16px 40px; background: #0a84ff; border-color: #0a84ff; }
+  #msg { color: #ffd60a; font-size: 15px; line-height: 1.4; max-width: 30em; white-space: pre-line; }
+  #warn { position: fixed; left: 8px; right: 8px; top: 50%; margin-top: 22vmin; text-align: center;
+    color: #ffd60a; font-size: 14px; text-shadow: 0 0 3px #000; pointer-events: none; white-space: pre-line; }
+</style>
+</head>
+<body>
+<video id="v" playsinline muted autoplay></video>
+<div class="cross"></div><div class="ring"></div>
+
+<div class="panel" id="pX">
+  <div class="lbl">SAĞ – SOL EĞİM</div>
+  <div class="val" id="x">–</div>
+  <div class="hint" id="xh"></div>
+</div>
+<div class="panel" id="pY">
+  <div class="lbl">ÜST – ALT EĞİM</div>
+  <div class="val" id="y">–</div>
+  <div class="hint" id="yh"></div>
+</div>
+<div id="warn"></div>
+
+<div class="bar">
+  <button id="zero">Sıfırla</button>
+  <button id="unzero">Sıfırı kaldır</button>
+  <span id="zeroState">Sıfır: düz zemin</span>
+</div>
+
+<div id="start">
+  <h1>Eğim + Kamera</h1>
+  <p>Telefon masada ekranı yukarı bakarken iki eğim de 0° okunur. Başlat'a basınca kamera ve hareket sensörü için izin istenir.</p>
+  <button id="go">Başlat</button>
+  <div id="msg"></div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var D = Math.PI / 180;
+  var sx = null, sy = null;      // süzülmüş açılar (derece)
+  var ox = 0, oy = 0;            // sıfırlama ofsetleri
+  var lastEvent = 0;
+  var ALPHA = 0.15;              // süzme katsayısı (küçük = daha sakin)
+  var OK = 0.5;                  // bu değerin altında rakam yeşil olur (derece)
+
+  // Cihaz eksenlerinin yatay düzlemden açısı:
+  //   uzun eksen (üst–alt)  = beta
+  //   kısa eksen (sağ–sol)  = asin(cos(beta) * sin(gamma))
+  // Ekran yukarı, düz zeminde ikisi de 0 olur.
+  function tilt(beta, gamma) {
+    var s = Math.cos(beta * D) * Math.sin(gamma * D);
+    if (s > 1) s = 1; if (s < -1) s = -1;
+    return { x: Math.asin(s) / D, y: beta };
+  }
+
+  function fmt(a) {
+    var r = Math.round(a * 10) / 10;
+    if (r === 0) r = 0;          // -0 gösterme
+    return (r > 0 ? "+" : "") + r.toFixed(1) + "°";
+  }
+
+  function onOri(e) {
+    if (e.beta === null || e.gamma === null) return;
+    lastEvent = Date.now();
+    var t = tilt(e.beta, e.gamma);
+    if (sx === null) { sx = t.x; sy = t.y; }
+    else { sx += ALPHA * (t.x - sx); sy += ALPHA * (t.y - sy); }
+  }
+
+  function draw() {
+    if (sx !== null) {
+      var x = sx - ox, y = sy - oy;
+      $("x").textContent = fmt(x);
+      $("y").textContent = fmt(y);
+      $("xh").textContent = Math.abs(x) < 0.05 ? "" : (x > 0 ? "sağ kenar aşağıda" : "sol kenar aşağıda");
+      $("yh").textContent = Math.abs(y) < 0.05 ? "" : (y > 0 ? "üst kenar yukarıda" : "üst kenar aşağıda");
+      $("pX").className = "panel" + (Math.abs(x) < OK ? " ok" : "");
+      $("pY").className = "panel" + (Math.abs(y) < OK ? " ok" : "");
+      var w = "";
+      if (Math.abs(sy) > 60 || Math.abs(sx) > 60) w = "Telefon çok dik: değerler güvenilir değil";
+      if (Date.now() - lastEvent > 1500) w = "Sensör verisi gelmiyor";
+      $("warn").textContent = w;
+    }
+    requestAnimationFrame(draw);
+  }
+
+  $("zero").onclick = function () {
+    if (sx === null) return;
+    ox = sx; oy = sy;
+    $("zeroState").textContent = "Sıfır: elle ayarlandı";
+  };
+  $("unzero").onclick = function () {
+    ox = 0; oy = 0;
+    $("zeroState").textContent = "Sıfır: düz zemin";
+  };
+
+  var lock = null;
+  function keepAwake() {
+    if (!("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then(function (l) { lock = l; }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible" && $("start").style.display === "none") keepAwake();
+  });
+
+  function startCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+      return Promise.reject(new Error("Kamera bu sayfada kullanılamıyor."));
+    return navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+    }).then(function (stream) {
+      var v = $("v"); v.srcObject = stream; return v.play();
+    });
+  }
+
+  function startMotion() {
+    if (typeof DeviceOrientationEvent === "undefined")
+      return Promise.reject(new Error("Bu cihazda hareket sensörü yok."));
+    var ask = (typeof DeviceOrientationEvent.requestPermission === "function")
+      ? DeviceOrientationEvent.requestPermission() : Promise.resolve("granted");
+    return ask.then(function (state) {
+      if (state !== "granted") throw new Error("Hareket sensörü izni verilmedi.");
+      window.addEventListener("deviceorientation", onOri);
+    });
+  }
+
+  $("go").onclick = function () {
+    var errs = [];
+    if (!window.isSecureContext)
+      errs.push("Bu sayfa https adresinden açılmadı; iPhone kamera ve sensöre izin vermez.");
+    // İzin isteği dokunma anında yapılmalı: önce sensör, sonra kamera.
+    var m = startMotion().catch(function (e) { errs.push(e.message || String(e)); });
+    var c = startCamera().catch(function (e) { errs.push("Kamera açılamadı: " + (e.message || e.name || e)); });
+    Promise.all([m, c]).then(function () {
+      if (errs.length === 2 || (errs.length && !window.isSecureContext)) {
+        $("msg").textContent = errs.join("\n");
+        return;
+      }
+      $("start").style.display = "none";
+      if (errs.length) $("warn").textContent = errs.join("\n");
+      lastEvent = Date.now();
+      keepAwake();
+      requestAnimationFrame(draw);
+    });
+  };
+
+  // test için dışa aç
+  window.__tilt = tilt; window.__fmt = fmt;
+})();
+</script>
+</body>
+</html>
